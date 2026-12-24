@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src ksu:">
+  <meta name="color-scheme" content="dark">
+  <title>应用音量混音器</title>
+  <link rel="stylesheet" href="mixer.css">
+  <script src="mixer.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>应用音量混音器</h1>
+    <section class="card master" aria-labelledby="master-title">
+      <div class="line">
+        <div>
+          <h2 id="master-title">主音量</h2>
+          <p>系统媒体音量</p>
+        </div>
+        <output id="master-value" for="master">—</output>
+      </div>
+      <input id="master" type="range" aria-labelledby="master-title" disabled>
+    </section>
+    <section aria-labelledby="apps-title">
+      <div class="line section-title">
+        <h2 id="apps-title">正在播放</h2>
+        <button id="reset" type="button" disabled>重置应用音量</button>
+      </div>
+      <p id="status" role="status">正在连接混音服务…</p>
+      <div id="apps"></div>
+    </section>
+  </main>
+  <template id="app-template">
+    <article class="card">
+      <div class="line">
+        <div class="identity">
+          <img alt="" hidden>
+          <div>
+            <h3></h3>
+            <p></p>
+          </div>
+        </div>
+        <output></output>
+      </div>
+      <input type="range" min="0" max="100">
+    </article>
+  </template>
+</body>
+</html>

@@ -1,0 +1,12 @@
+#!/system/bin/sh
+STATE=/data/adb/apatch_audio_mixer
+case "$1:$#" in
+    status:1|reset:1|stop:1) ;;
+    master:2)
+        case "$2" in ''|*[!0-9]*) exit 2 ;; esac ;;
+    app:3)
+        case "$2" in ''|*[!0-9]*) exit 2 ;; esac
+        case "$3" in ''|*[!0-9]*) exit 2 ;; esac ;;
+    *) exit 2 ;;
+esac
+printf '%s\n' "$*" | /system/bin/toybox nc -U -w 2 -W 3 "$STATE/control"
