@@ -1,0 +1,7 @@
+# Device captures, local backups and logs
+/lsp-debug/
+
+# Local signing keys and generated Android artifacts
+*.keystore
+*.jks
+/lsposed-module/build/
