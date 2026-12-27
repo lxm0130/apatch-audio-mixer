@@ -8,6 +8,7 @@ import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Region;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
@@ -81,6 +82,25 @@ public class VolumeMixerHook implements IXposedHookLoadPackage {
         try {
             Class<?> vdiClass = XposedHelpers.findClass(VDI_CLASS, lpparam.classLoader);
             initReflection();
+            // Landscape reserves space for the ringer drawer, excluding extra app columns.
+            try {
+                XposedHelpers.findAndHookMethod(vdiClass, "unionViewBoundstoTouchableRegion",
+                        View.class, new XC_MethodHook() {
+                    @Override protected void afterHookedMethod(MethodHookParam param) {
+                        if (param.thisObject != sCurrentDialog || sMixerPanel == null
+                                || !sMixerPanel.isShown()) return;
+                        View parent = (View) param.args[0];
+                        if (parent != XposedHelpers.getObjectField(param.thisObject, "mTopContainer")) return;
+                        Region region = (Region) XposedHelpers.getObjectField(param.thisObject, "mTouchableRegion");
+                        int[] xy = new int[2];
+                        sMixerPanel.getLocationInWindow(xy);
+                        region.op(xy[0], xy[1], xy[0] + sMixerPanel.getWidth(),
+                                xy[1] + sMixerPanel.getHeight(), Region.Op.UNION);
+                    }
+                });
+            } catch (Throwable t) {
+                XposedBridge.log(TAG + "Optional touch region hook unavailable: " + t);
+            }
 
             XposedHelpers.findAndHookMethod(vdiClass, "initDialog", int.class, new XC_MethodHook() {
                 @Override
@@ -250,7 +270,30 @@ public class VolumeMixerHook implements IXposedHookLoadPackage {
                 + 2 * dimension(res, "volume_dialog_ringer_rows_padding", 7);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, height);
-        if (beside) {
+        if (beside && dialogView instanceof LinearLayout
+                && res.getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            // Stand alongside the entire native column, never stretch its stream row.
+            LinearLayout outer = (LinearLayout) dialogView;
+            outer.setOrientation(LinearLayout.HORIZONTAL);
+            lp.height = height + dp(76);
+            lp.gravity = Gravity.CENTER_VERTICAL;
+            lp.setMarginEnd(dp(7));
+            outer.addView(panel, 0, lp);
+            // The native top container reserves invisible space for its ringer drawer.
+            // Align to the stream row itself, not the outside of that container.
+            int[] rowPos = new int[2];
+            int[] panelPos = new int[2];
+            outer.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+                if (panel.getVisibility() != View.VISIBLE || panel.getWidth() == 0) return;
+                host.getLocationInWindow(rowPos);
+                panel.getLocationInWindow(panelPos);
+                boolean rtl = outer.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+                int target = rtl ? rowPos[0] + host.getWidth() + dp(7)
+                        : rowPos[0] - dp(7) - panel.getWidth();
+                int delta = target - panelPos[0];
+                if (delta != 0) panel.setTranslationX(panel.getTranslationX() + delta);
+            });
+        } else if (beside) {
             lp.setMarginEnd(dp(7));
             ((LinearLayout) host).addView(panel, 0, lp);
         } else {
@@ -261,7 +304,7 @@ public class VolumeMixerHook implements IXposedHookLoadPackage {
         }
         sMixerPanel = panel;
         sColumns = columns;
-        XposedBridge.log(TAG + "Vertical mixer: beside=" + beside + ", height=" + height);
+        XposedBridge.log(TAG + "Vertical mixer: beside=" + beside + ", height=" + lp.height);
     }
 
     private static int dimension(Resources res, String name, int fallbackDp) {
@@ -337,7 +380,8 @@ public class VolumeMixerHook implements IXposedHookLoadPackage {
         LinearLayout column = new LinearLayout(context);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setGravity(Gravity.CENTER_HORIZONTAL);
-        column.setPadding(0, dp(8), 0, dp(10));
+        boolean compact = context.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        column.setPadding(0, dp(compact ? 6 : 8), 0, dp(compact ? 8 : 10));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(dark ? 0xFF303134 : 0xFFEDEDED);
         bg.setCornerRadius(dp(28));
@@ -351,7 +395,7 @@ public class VolumeMixerHook implements IXposedHookLoadPackage {
         pct.setGravity(Gravity.CENTER);
         pct.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         column.addView(pct, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(24)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(compact ? 22 : 24)));
 
         SeekBar sb = new Fader(context, dark);
         sb.setContentDescription(app.label + " 应用音量");
@@ -365,8 +409,8 @@ public class VolumeMixerHook implements IXposedHookLoadPackage {
         if (drawable != null) icon.setImageDrawable(drawable);
         else icon.setImageResource(android.R.drawable.ic_media_play);
         icon.setTooltipText(app.label);
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(30), dp(30));
-        iconLp.topMargin = dp(6);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(compact ? 28 : 30), dp(compact ? 28 : 30));
+        iconLp.topMargin = dp(compact ? 4 : 6);
         column.addView(icon, iconLp);
 
         final int uid = app.uid;
@@ -427,11 +471,12 @@ public class VolumeMixerHook implements IXposedHookLoadPackage {
     private static final class Fader extends SeekBar {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final int track, fill, grip;
-        private final int radius = dp(20);
+        private final int radius;
         private final int mark = dp(2);
 
         Fader(Context context, boolean dark) {
             super(context);
+            radius = dp(20);
             track = dark ? 0xFF525458 : 0xFFC7C8CA;
             fill = dark ? 0xFFB9F1C6 : 0xFF30664D;
             grip = dark ? 0xFF163924 : Color.WHITE;

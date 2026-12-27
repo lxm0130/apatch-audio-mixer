@@ -1,6 +1,15 @@
-# 应用音量混音器 · LSPosed 0.2.0
+# 应用音量混音器 · LSPosed 0.2.6
 
-包名 `com.local.volumemixer`，版本号 `2`。模块在 SystemUI 内显示应用音量条，不含独立启动界面，不需要 APatch 版的后台服务、WebUI 或悬浮窗授权。
+包名 `com.local.volumemixer`，版本号 `8`。模块在 SystemUI 内显示应用音量条，不含独立启动界面，不需要 APatch 版的后台服务、WebUI 或悬浮窗授权。
+
+[下载 0.2.6 APK](https://github.com/lxm0130/apatch-audio-mixer/releases/download/lsposed-v0.2.6/volume-mixer-lsposed.apk)
+
+### 横屏音量面板优化
+
+- 横屏沿用竖屏布局：顶部百分比、中间竖向滑杆、底部固定应用图标。
+- 应用面板独立于系统音量条，整体略短于原生面板，不再撑高系统控件。
+- 按原生滑杆实际位置对齐，消除铃声抽屉预留的大块空白。应用之间及其与系统音量条之间均保留 7 dp 间距。
+- 修复横屏点击应用滑杆被误判为点击面板外部的问题。竖屏布局不变。
 
 ## 安装与使用
 
